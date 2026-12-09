@@ -7,7 +7,7 @@ src/logs/*
 *.pyo
 *.pyd
 .env
+.env.*
 uv.lock
 .DS_Store
-.env
-.env
+envs/
