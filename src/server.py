@@ -1060,7 +1060,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     # 1. Create the server instance
-    server = MariaDBServer()
+    server = MariaDBServer(server_name=os.getenv("MCP_SERVER_NAME") or "MariaDB_Server")
     exit_code = 0
 
     try:
