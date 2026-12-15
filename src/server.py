@@ -47,6 +47,7 @@ class MariaDBServer:
     def __init__(self, server_name="MariaDB_Server", autocommit=True):
         self.mcp = FastMCP(server_name)
         self.pool: Optional[asyncmy.Pool] = None
+        self._pool_lock = asyncio.Lock()
         self.autocommit = autocommit
         self.is_read_only = MCP_READ_ONLY
         self.block_sensitive_show = MCP_BLOCK_SENSITIVE_SHOW
@@ -219,10 +220,6 @@ class MariaDBServer:
 
     async def _execute_query(self, sql: str, params: Optional[tuple] = None, database: Optional[str] = None) -> List[Dict[str, Any]]:
         """Helper function to execute SELECT queries using the pool."""
-        if self.pool is None:
-            logger.error("Connection pool is not initialized.")
-            raise RuntimeError("Database connection pool not available.")
-
         allowed_prefixes = ('SELECT', 'SHOW', 'DESC', 'DESCRIBE', 'USE')
 
         # Build a normalized string for validation that reflects what MariaDB
@@ -287,6 +284,17 @@ class MariaDBServer:
         ):
             logger.warning(f"Blocked sensitive SHOW query: {sql[:100]}...")
             raise PermissionError("Operation forbidden: this SHOW variant is blocked by MCP_BLOCK_SENSITIVE_SHOW.")
+
+        if self.pool is None:
+            async with self._pool_lock:
+                if self.pool is None:
+                    try:
+                        await self.initialize_pool()
+                    except (ConnectionError, AsyncMyError) as e:
+                        raise RuntimeError(
+                            f"Database connection unavailable at {DB_HOST}:{DB_PORT}. "
+                            "Check the database connection settings and retry."
+                        ) from e
 
         logger.info(f"Executing query (DB: {database or DB_NAME}): {sql[:100]}...")
         if params:
@@ -933,10 +941,6 @@ class MariaDBServer:
     # --- Tool Registration (Synchronous) ---
     def register_tools(self):
         """Registers the class methods as MCP tools using the instance. This is synchronous."""
-        if self.pool is None:
-             logger.error("Cannot register tools: Database pool is not initialized.")
-             raise RuntimeError("Database pool must be initialized before registering tools.")
-
         @self.mcp.tool
         async def list_databases() -> List[str]:
             """Lists all accessible databases on the connected MariaDB server."""
@@ -998,17 +1002,14 @@ class MariaDBServer:
     # --- Async Main Server Logic ---
     async def run_async_server(self, transport="stdio", host="127.0.0.1", port=9001, path="/mcp"):
         """
-        Initializes pool, registers tools, and runs the appropriate async MCP listener.
+        Registers tools and runs the appropriate async MCP listener.
         This method should be the target for anyio.run().
         """
         try:
-            # 1. Initialize pool within the anyio-managed loop
-            await self.initialize_pool()
-
-            # 2. Register tools (synchronous part, but called from async context)
+            # Register tools before opening any database connections.
             self.register_tools()
 
-            # 3. Prepare transport arguments
+            # Prepare transport arguments
             transport_kwargs = {}
             if transport != "stdio":
                 middleware = [
@@ -1033,7 +1034,7 @@ class MariaDBServer:
                  logger.error(f"Unsupported transport type: {transport}")
                  return 
 
-            # 4. Run the appropriate async listener from FastMCP
+            # Run the appropriate async listener from FastMCP
             await self.mcp.run_async(transport=transport, **transport_kwargs)
 
         except (ConnectionError, AsyncMyError, RuntimeError) as e:
