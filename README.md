@@ -393,6 +393,23 @@ For production use, you should create a dedicated database user with minimal pri
 }
 ```
 
+### Connecting to a remote SSE or HTTP server
+
+The server accepts only `localhost` and `127.0.0.1` by default. If the
+hostname in the client's URL is missing from `ALLOWED_HOSTS`, the server
+can return HTTP 400. Add the hostname to the **server's** environment or
+`.env` file and restart the server:
+
+```dotenv
+ALLOWED_HOSTS="localhost, 127.0.0.1, mcp.example.com"
+```
+
+Use hostnames or IP addresses without a scheme, port, or path. This list
+replaces the defaults, so include the local entries if you still need
+local access. Point the client at the reachable server or reverse proxy
+address, using `/sse` for SSE or the configured HTTP path (default `/mcp`).
+For direct access, the server must bind to an interface the client can reach.
+
 ### Option 4: Docker container
 
 ```json
