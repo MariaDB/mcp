@@ -217,8 +217,11 @@ class MariaDBServer:
             finally:
                 self.pool = None
 
-    async def _execute_query(self, sql: str, params: Optional[tuple] = None, database: Optional[str] = None) -> List[Dict[str, Any]]:
-        """Helper function to execute SELECT queries using the pool."""
+    async def _execute_query(
+        self, sql: str, params: Optional[tuple] = None,
+        database: Optional[str] = None, *, report_success: bool = False,
+    ) -> List[Dict[str, Any]]:
+        """Execute SQL using the pool and return any result rows."""
         if self.pool is None:
             logger.error("Connection pool is not initialized.")
             raise RuntimeError("Database connection pool not available.")
@@ -311,6 +314,12 @@ class MariaDBServer:
                         await cursor.execute(sql)
                     else:
                         await cursor.execute(sql, params)
+                    if cursor.description is None:
+                        logger.info("Statement executed successfully without a result set.")
+                        if report_success:
+                            return [{"message": "Statement executed successfully."}]
+                        return []
+
                     results = await cursor.fetchall()
                     logger.info(f"Query executed successfully, {len(results)} rows returned.")
                     return results if results else []
@@ -556,7 +565,8 @@ class MariaDBServer:
     async def execute_sql(self, sql_query: str, database_name: str, parameters: Optional[List[Any]] = None) -> List[Dict[str, Any]]:
         """
         Executes a SQL query (primarily SELECT, SHOW, DESCRIBE) against a specified database
-        and returns the results. Uses parameterized queries for safety.
+        and returns the result rows or a confirmation if there is no result set.
+        Uses parameterized queries for safety.
         Example `parameters`: ["value1", 123] corresponding to %s placeholders in `sql_query`.
         """
         logger.info(f"TOOL START: execute_sql called. database_name={database_name}, sql_query={sql_query[:100]}, parameters={parameters}")
@@ -565,8 +575,10 @@ class MariaDBServer:
             raise ValueError(f"Invalid database name provided: {database_name}")
         param_tuple = tuple(parameters) if parameters is not None else None
         try:
-            results = await self._execute_query(sql_query, params=param_tuple, database=database_name)
-            logger.info(f"TOOL END: execute_sql completed. Rows returned: {len(results)}.")
+            results = await self._execute_query(
+                sql_query, params=param_tuple, database=database_name, report_success=True,
+            )
+            logger.info("TOOL END: execute_sql completed.")
             return results
         except Exception as e:
             logger.error(f"TOOL ERROR: execute_sql failed for database_name={database_name}, sql_query={sql_query[:100]}, parameters={parameters}: {e}", exc_info=True)
