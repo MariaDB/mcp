@@ -16,7 +16,9 @@ LOG_BACKUP_COUNT = int(os.getenv("LOG_BACKUP_COUNT", 5))
 
 ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS")
 if ALLOWED_ORIGINS:
-    ALLOWED_ORIGINS = ALLOWED_ORIGINS.split(",")
+    ALLOWED_ORIGINS = [
+        origin.strip() for origin in ALLOWED_ORIGINS.split(",") if origin.strip()
+    ]
 else:
     ALLOWED_ORIGINS = ["http://localhost", "http://127.0.0.1", "http://*", "https://localhost", "https://127.0.0.1", "vscode-file://vscode-app"]
 
