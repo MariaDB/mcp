@@ -8,11 +8,19 @@ from pathlib import Path
 # Load environment variables from .env file
 load_dotenv()
 
+
+def _integer_setting(name: str, default: int) -> int:
+    """Read an integer environment setting with a useful error message."""
+    try:
+        return int(os.getenv(name, str(default)))
+    except ValueError:
+        raise ValueError(f"{name} must be an integer") from None
+
 # --- Logging Configuration ---
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
 LOG_FILE_PATH = os.getenv("LOG_FILE", "logs/mcp_server.log")
-LOG_MAX_BYTES = int(os.getenv("LOG_MAX_BYTES", 10 * 1024 * 1024))
-LOG_BACKUP_COUNT = int(os.getenv("LOG_BACKUP_COUNT", 5))
+LOG_MAX_BYTES = _integer_setting("LOG_MAX_BYTES", 10 * 1024 * 1024)
+LOG_BACKUP_COUNT = _integer_setting("LOG_BACKUP_COUNT", 5)
 
 ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS")
 if ALLOWED_ORIGINS:
@@ -59,7 +67,7 @@ logger = logging.getLogger(__name__)
 
 # --- Database Configuration ---
 DB_HOST = os.getenv("DB_HOST", "localhost")
-DB_PORT = int(os.getenv("DB_PORT", 3306))
+DB_PORT = _integer_setting("DB_PORT", 3306)
 DB_USER = os.getenv("DB_USER")
 DB_PASSWORD = os.getenv("DB_PASSWORD")
 DB_NAME = os.getenv("DB_NAME")
@@ -76,7 +84,7 @@ DB_SSL_VERIFY_IDENTITY = os.getenv("DB_SSL_VERIFY_IDENTITY", "false").lower() ==
 # --- MCP Server Configuration ---
 # Read-only mode
 MCP_READ_ONLY = os.getenv("MCP_READ_ONLY", "true").lower() == "true"
-MCP_MAX_POOL_SIZE = int(os.getenv("MCP_MAX_POOL_SIZE", 10))
+MCP_MAX_POOL_SIZE = _integer_setting("MCP_MAX_POOL_SIZE", 10)
 
 # Block sensitive SHOW commands (e.g. SHOW PROCESSLIST, SHOW GRANTS,
 # SHOW VARIABLES, SHOW MASTER/REPLICA STATUS, SHOW BINARY LOGS) that can leak
