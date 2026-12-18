@@ -14,13 +14,17 @@ from config import (
     logger
 )
 
+class _UnavailableProviderError(Exception):
+    """Placeholder for exceptions from an unavailable optional provider."""
+
+
 # Import specific client libraries
 try:
     from openai import AsyncOpenAI, OpenAIError
 except ImportError:
     logger.warning("OpenAI library not installed. OpenAI provider will not be available.")
     AsyncOpenAI = None # type: ignore
-    OpenAIError = Exception # type: ignore # Generic exception if library missing
+    OpenAIError = _UnavailableProviderError
 
 # Ensure site-packages is in path for google-genai
 site_packages_paths = [
@@ -42,6 +46,14 @@ except ImportError as e:
     logger.info(f"Current sys.path: {sys.path}")
     genai = None # type: ignore
     GoogleAPICoreExceptions = None # type: ignore
+
+# An unavailable optional SDK must not raise while matching another provider's
+# exception in an except clause.
+GeminiAPIError = (
+    GoogleAPICoreExceptions.GoogleAPIError
+    if GoogleAPICoreExceptions is not None
+    else _UnavailableProviderError
+)
 
 # --- Model Definitions ---
 # Define allowed models and defaults for each provider
@@ -349,7 +361,7 @@ class EmbeddingService:
         except OpenAIError as e:
             logger.error(f"OpenAI API error during embedding: {e}", exc_info=True)
             raise RuntimeError(f"OpenAI API error: {e}") from e
-        except GoogleAPICoreExceptions.GoogleAPIError as e: # type: ignore
+        except GeminiAPIError as e:
             logger.error(f"Gemini API error during embedding: {e}", exc_info=True)
             raise RuntimeError(f"Gemini API error: {e}") from e
         except Exception as e:
