@@ -35,13 +35,14 @@ for path in site_packages_paths:
 # Import Google Genai SDK
 try:
     import google.genai as genai
-    from google.api_core import exceptions as GoogleAPICoreExceptions
+    from google.api_core.exceptions import GoogleAPIError
+    GEMINI_API_ERRORS = (GoogleAPIError,)
     logger.info("Successfully imported google.genai")
 except ImportError as e:
     logger.warning(f"Google Generative AI SDK ('google-genai' package) not installed. Gemini provider will not be available. Error: {e}")
     logger.info(f"Current sys.path: {sys.path}")
     genai = None # type: ignore
-    GoogleAPICoreExceptions = None # type: ignore
+    GEMINI_API_ERRORS = ()  # Match no exceptions when the SDK is unavailable.
 
 # --- Model Definitions ---
 # Define allowed models and defaults for each provider
@@ -349,9 +350,9 @@ class EmbeddingService:
         except OpenAIError as e:
             logger.error(f"OpenAI API error during embedding: {e}", exc_info=True)
             raise RuntimeError(f"OpenAI API error: {e}") from e
-        except GoogleAPICoreExceptions.GoogleAPIError as e: # type: ignore
+        except GEMINI_API_ERRORS as e:
             logger.error(f"Gemini API error during embedding: {e}", exc_info=True)
             raise RuntimeError(f"Gemini API error: {e}") from e
         except Exception as e:
             logger.error(f"Unexpected error during embedding with {self.provider} model {target_model}: {e}", exc_info=True)
-            raise RuntimeError(f"Embedding generation failed: {e}")
+            raise RuntimeError(f"Embedding generation failed: {e}") from e
