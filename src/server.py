@@ -47,6 +47,7 @@ class MariaDBServer:
     def __init__(self, server_name="MariaDB_Server", autocommit=True):
         self.mcp = FastMCP(server_name)
         self.pool: Optional[asyncmy.Pool] = None
+        self._pool_lock: Optional[asyncio.Lock] = None
         self.autocommit = autocommit
         self.is_read_only = MCP_READ_ONLY
         self.block_sensitive_show = MCP_BLOCK_SENSITIVE_SHOW
@@ -217,11 +218,27 @@ class MariaDBServer:
             finally:
                 self.pool = None
 
-    async def _execute_query(self, sql: str, params: Optional[tuple] = None, database: Optional[str] = None) -> List[Dict[str, Any]]:
-        """Helper function to execute SELECT queries using the pool."""
+    async def _ensure_pool(self) -> None:
+        """Lazily initialize the database connection pool if it is not yet ready."""
+        if self.pool is not None:
+            return
+        if self._pool_lock is None:
+            self._pool_lock = asyncio.Lock()
+        async with self._pool_lock:
+            if self.pool is not None:
+                return
+            try:
+                await self.initialize_pool()
+            except Exception as e:
+                logger.error(f"Lazy connection pool initialization failed: {e}")
+                raise RuntimeError(f"Database connection pool not available: {e}") from e
         if self.pool is None:
             logger.error("Connection pool is not initialized.")
             raise RuntimeError("Database connection pool not available.")
+
+    async def _execute_query(self, sql: str, params: Optional[tuple] = None, database: Optional[str] = None) -> List[Dict[str, Any]]:
+        """Helper function to execute SELECT queries using the pool."""
+        await self._ensure_pool()
 
         allowed_prefixes = ('SELECT', 'SHOW', 'DESC', 'DESCRIBE', 'USE')
 
@@ -934,8 +951,7 @@ class MariaDBServer:
     def register_tools(self):
         """Registers the class methods as MCP tools using the instance. This is synchronous."""
         if self.pool is None:
-             logger.error("Cannot register tools: Database pool is not initialized.")
-             raise RuntimeError("Database pool must be initialized before registering tools.")
+            logger.warning("Registering MCP tools before database pool is initialized; pool will connect lazily on tool calls.")
 
         @self.mcp.tool
         async def list_databases() -> List[str]:
@@ -1002,8 +1018,14 @@ class MariaDBServer:
         This method should be the target for anyio.run().
         """
         try:
-            # 1. Initialize pool within the anyio-managed loop
-            await self.initialize_pool()
+            # 1. Attempt initial pool setup; keep server running if DB is temporarily unreachable
+            try:
+                await self.initialize_pool()
+            except Exception as e:
+                logger.warning(
+                    f"Initial database connection failed ({e}). Starting MCP server without an active pool; "
+                    "connection will be retried lazily on tool calls."
+                )
 
             # 2. Register tools (synchronous part, but called from async context)
             self.register_tools()
