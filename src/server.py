@@ -4,7 +4,7 @@
 from config import (
     DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME, DB_CHARSET,
     DB_SSL, DB_SSL_CA, DB_SSL_CERT, DB_SSL_KEY, DB_SSL_VERIFY_CERT, DB_SSL_VERIFY_IDENTITY,
-    MCP_READ_ONLY, MCP_MAX_POOL_SIZE, MCP_BLOCK_SENSITIVE_SHOW, EMBEDDING_PROVIDER,
+    MCP_SERVER_NAME, MCP_READ_ONLY, MCP_MAX_POOL_SIZE, MCP_BLOCK_SENSITIVE_SHOW, EMBEDDING_PROVIDER,
     ALLOWED_ORIGINS, ALLOWED_HOSTS,
     logger
 )
@@ -44,7 +44,9 @@ class MariaDBServer:
     MCP Server exposing tools to interact with a MariaDB database.
     Manages the database connection pool.
     """
-    def __init__(self, server_name="MariaDB_Server", autocommit=True):
+    def __init__(self, server_name=None, autocommit=True):
+        if server_name is None:
+            server_name = MCP_SERVER_NAME
         self.mcp = FastMCP(server_name)
         self.pool: Optional[asyncmy.Pool] = None
         self.autocommit = autocommit
